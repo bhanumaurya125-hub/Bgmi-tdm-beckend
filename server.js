@@ -1,7 +1,8 @@
 const express=require('express');const path=require('path');const fs=require('fs');
 const app=express();const PORT=process.env.PORT||3000;const ADMIN_KEY=process.env.ADMIN_KEY||'change-this-admin-key';
 const dataDir=path.join(__dirname,'data'),db=path.join(dataDir,'requests.json');fs.mkdirSync(dataDir,{recursive:true});if(!fs.existsSync(db))fs.writeFileSync(db,'[]');
-app.use(express.json());app.use(express.static(path.join(__dirname,'public')));
+app.get('/',(req,res)=>res.sendFile(path.join(__dirname,'index.html')));
+app.get('/admin',(req,res)=>res.sendFile(path.join(__dirname,'admin.html')));
 function read(){try{return JSON.parse(fs.readFileSync(db,'utf8')||'[]')}catch{return []}}function write(x){fs.writeFileSync(db,JSON.stringify(x,null,2))}
 function admin(req,res,next){if(req.headers['x-admin-key']===ADMIN_KEY)return next();res.status(401).json({error:'Unauthorized'})}
 app.get('/api/health',(req,res)=>res.json({ok:true}));
