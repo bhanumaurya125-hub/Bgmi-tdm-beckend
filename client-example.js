@@ -1,0 +1,1 @@
+fetch("/api/requests",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({player,uid,whatsapp,mode,amount,prize,utr})});
