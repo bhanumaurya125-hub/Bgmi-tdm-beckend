@@ -1,11 +1,99 @@
-const express=require("express"),path=require("path"),fs=require("fs");
-const app=express(),PORT=process.env.PORT||3000,ADMIN_KEY=process.env.ADMIN_KEY||"change-this-admin-key";
-const db=path.join(__dirname,"data","requests.json"); fs.writeFileSync(db,fs.existsSync(db)?fs.readFileSync(db):"[]");
-app.use(express.json()); app.use(express.static(path.join(__dirname,"public")));
-const read=()=>JSON.parse(fs.readFileSync(db)); const write=x=>fs.writeFileSync(db,JSON.stringify(x,null,2));
-const admin=(q,s,n)=>q.headers["x-admin-key"]===ADMIN_KEY?n():s.status(401).json({error:"Unauthorized"});
-app.get("/api/health",(q,s)=>s.json({ok:true}));
-app.get("/api/requests",admin,(q,s)=>s.json(read()));
-app.post("/api/requests",(q,s)=>{let {player,uid,whatsapp,mode,amount,prize,utr}=q.body||{}; if(!player||!uid||!whatsapp||!mode||!amount||!utr)return s.status(400).json({error:"Missing required fields"});let a=read();if(a.some(x=>x.utr===String(utr).trim()))return s.status(409).json({error:"UTR already submitted"});let x={id:Date.now().toString(36)+Math.random().toString(36).slice(2,7),player:String(player).trim(),uid:String(uid).trim(),whatsapp:String(whatsapp).trim(),mode:String(mode),amount:Number(amount),prize:Number(prize||0),utr:String(utr).trim(),status:"pending",createdAt:new Date().toISOString()};a.push(x);write(a);s.status(201).json(x)});
-app.post("/api/requests/:id/status",admin,(q,s)=>{let a=read(),x=a.find(x=>x.id===q.params.id);if(!x)return s.status(404).json({error:"Not found"});if(!["approved","rejected"].includes(q.body?.status))return s.status(400).json({error:"Invalid status"});x.status=q.body.status;x.verifiedAt=new Date().toISOString();write(a);s.json(x)});
-app.listen(PORT,()=>console.log("BGMI backend on "+PORT));
+const express = require("express");
+const path = require("path");
+const fs = require("fs");
+
+const app = express();
+const PORT = process.env.PORT || 3000;
+const ADMIN_KEY = process.env.ADMIN_KEY || "change-this-admin-key";
+
+// Render/GitHub deployments may not contain the data folder.
+// Create it and the JSON database automatically if missing.
+const dataDir = path.join(__dirname, "data");
+const db = path.join(dataDir, "requests.json");
+
+fs.mkdirSync(dataDir, { recursive: true });
+if (!fs.existsSync(db)) {
+  fs.writeFileSync(db, "[]", "utf8");
+}
+
+app.use(express.json());
+app.use(express.static(path.join(__dirname, "public")));
+
+function read() {
+  try {
+    const raw = fs.readFileSync(db, "utf8");
+    return JSON.parse(raw || "[]");
+  } catch (err) {
+    console.error("Database read error:", err);
+    return [];
+  }
+}
+
+function write(data) {
+  fs.writeFileSync(db, JSON.stringify(data, null, 2), "utf8");
+}
+
+function admin(req, res, next) {
+  if (req.headers["x-admin-key"] === ADMIN_KEY) return next();
+  return res.status(401).json({ error: "Unauthorized" });
+}
+
+app.get("/api/health", (req, res) => {
+  res.json({ ok: true });
+});
+
+app.get("/api/requests", admin, (req, res) => {
+  res.json(read());
+});
+
+app.post("/api/requests", (req, res) => {
+  const { player, uid, whatsapp, mode, amount, prize, utr } = req.body || {};
+
+  if (!player || !uid || !whatsapp || !mode || !amount || !utr) {
+    return res.status(400).json({ error: "Missing required fields" });
+  }
+
+  const data = read();
+  const cleanUtr = String(utr).trim();
+
+  if (data.some(x => x.utr === cleanUtr)) {
+    return res.status(409).json({ error: "UTR already submitted" });
+  }
+
+  const request = {
+    id: Date.now().toString(36) + Math.random().toString(36).slice(2, 7),
+    player: String(player).trim(),
+    uid: String(uid).trim(),
+    whatsapp: String(whatsapp).trim(),
+    mode: String(mode),
+    amount: Number(amount),
+    prize: Number(prize || 0),
+    utr: cleanUtr,
+    status: "pending",
+    createdAt: new Date().toISOString()
+  };
+
+  data.push(request);
+  write(data);
+  res.status(201).json(request);
+});
+
+app.post("/api/requests/:id/status", admin, (req, res) => {
+  const data = read();
+  const item = data.find(x => x.id === req.params.id);
+
+  if (!item) return res.status(404).json({ error: "Not found" });
+
+  if (!["approved", "rejected"].includes(req.body?.status)) {
+    return res.status(400).json({ error: "Invalid status" });
+  }
+
+  item.status = req.body.status;
+  item.verifiedAt = new Date().toISOString();
+  write(data);
+  res.json(item);
+});
+
+app.listen(PORT, () => {
+  console.log(`BGMI backend running on port ${PORT}`);
+});
